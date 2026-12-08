@@ -1,0 +1,653 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Shop Receipt Maker</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+
+    <style>
+        .workflow-card {
+            background: white;
+            padding: 25px;
+            border-radius: 14px;
+            box-shadow: 0 4px 18px rgba(0,0,0,0.06);
+            margin-bottom: 25px;
+        }
+
+        .step-label {
+            color: #315b8a;
+            font-size: 13px;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .item-entry-row {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .item-entry-row input {
+            flex: 1;
+        }
+
+        .primary-action {
+            background: #17365d;
+            color: white;
+        }
+
+        .secondary-action {
+            background: #e8edf5;
+            color: #17365d;
+        }
+
+        .item-list {
+            padding: 0;
+            list-style: none;
+        }
+
+        .item-list li {
+            background: #f3f6fa;
+            padding: 12px;
+            border-radius: 7px;
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .item-price-card {
+            background: #f8f9fc;
+            border: 1px solid #e1e7ef;
+            padding: 18px;
+            border-radius: 10px;
+            margin-bottom: 15px;
+        }
+
+        .item-price-card h3 {
+            color: #17365d;
+            margin-top: 0;
+        }
+
+        .form-error {
+            color: #b42318;
+            background: #fff0f0;
+            padding: 12px;
+            border-radius: 7px;
+            margin-bottom: 15px;
+        }
+
+        .success-message {
+            color: #16803c;
+            background: #eaf8ef;
+            padding: 12px;
+            border-radius: 7px;
+        }
+
+        .receipt-number {
+            color: #718096;
+            font-size: 13px;
+        }
+
+        @media(max-width: 500px) {
+            .item-entry-row {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .workflow-card {
+                padding: 18px;
+            }
+        }
+    </style>
+
+</head>
+
+<body>
+
+<div class="page-shell">
+
+    <header class="page-header">
+
+        <h1>SHOP RECEIPT MAKER</h1>
+
+        <p>
+            Simple, smart and accurate billing for your business.
+        </p>
+
+    </header>
+
+
+    {% if error %}
+
+        <div class="form-error">
+            {{ error }}
+        </div>
+
+    {% endif %}
+
+
+    <form action="/" method="POST" id="receiptForm">
+
+        <!-- SHOP INFORMATION -->
+
+        <div class="workflow-card">
+
+            <span class="step-label">Step 01</span>
+
+            <h2>Shop Information</h2>
+
+            <label>Shop Name</label>
+
+            <input
+                type="text"
+                name="shop_name"
+                placeholder="Enter your shop name"
+                required
+            >
+
+            <label>Customer Name</label>
+
+            <input
+                type="text"
+                name="customer_name"
+                placeholder="Enter customer name"
+                required
+            >
+
+        </div>
+
+
+        <!-- ITEM NAME ENTRY -->
+
+        <div class="workflow-card" id="itemNameStage">
+
+            <span class="step-label">Step 02</span>
+
+            <h2>Add Purchased Items</h2>
+
+            <p>
+                Enter each product name and click Add Item.
+                Type <strong>done</strong> when you have finished.
+            </p>
+
+            <div class="item-entry-row">
+
+                <input
+                    type="text"
+                    id="itemNameInput"
+                    placeholder="Enter item name, e.g. Rice"
+                    autocomplete="off"
+                >
+
+                <button
+                    type="button"
+                    class="primary-action"
+                    id="addItemButton"
+                >
+                    Add Item
+                </button>
+
+            </div>
+
+            <h3>Items Added</h3>
+
+            <ul class="item-list" id="itemList">
+
+            </ul>
+
+            <p id="itemCount">
+                No items added yet.
+            </p>
+
+            <button
+                type="button"
+                class="secondary-action"
+                id="doneButton"
+            >
+                Done Adding Items
+            </button>
+
+        </div>
+
+
+        <!-- PRICE AND QUANTITY ENTRY -->
+
+        <div class="workflow-card hidden" id="itemPriceStage">
+
+            <span class="step-label">Step 03</span>
+
+            <h2>Enter Item Prices</h2>
+
+            <p>
+                Enter the price and quantity for each product.
+            </p>
+
+            <div id="itemPriceFields">
+
+            </div>
+
+        </div>
+
+
+        <!-- DISCOUNT AND PAYMENT -->
+
+        <div class="workflow-card hidden" id="paymentStage">
+
+            <span class="step-label">Step 04</span>
+
+            <h2>Discount and Payment</h2>
+
+            <label>Discount Percentage (%)</label>
+
+            <input
+                type="number"
+                name="discount_percent"
+                min="0"
+                max="100"
+                step="0.01"
+                value="0"
+                required
+            >
+
+            <label>Amount Paid (₦)</label>
+
+            <input
+                type="number"
+                name="amount_paid"
+                min="0"
+                step="0.01"
+                placeholder="Enter amount paid"
+                required
+            >
+
+            <br><br>
+
+            <button
+                type="submit"
+                class="submit-button"
+            >
+                Generate Receipt
+            </button>
+
+        </div>
+
+    </form>
+
+
+    <!-- GENERATED RECEIPT -->
+
+    {% if grand_total is defined %}
+
+    <div class="receipt" id="receipt">
+
+        <div class="receipt-header">
+
+            <h1>{{ shop_name }}</h1>
+
+            <p>OFFICIAL SALES RECEIPT</p>
+
+            <p class="receipt-number">
+                Date: {{ date_time }}
+            </p>
+
+        </div>
+
+        <hr>
+
+        <p>
+            <strong>Customer:</strong>
+            {{ customer_name }}
+        </p>
+
+        <hr>
+
+        <h3>Purchased Items</h3>
+
+        <div class="receipt-table-wrap">
+
+            <table>
+
+                <thead>
+
+                    <tr>
+                        <th>Item</th>
+                        <th>Price</th>
+                        <th>Qty</th>
+                        <th>Total</th>
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    {% for item in items %}
+
+                    <tr>
+
+                        <td>{{ item.name }}</td>
+
+                        <td>
+                            ₦{{ "%.2f"|format(item.price) }}
+                        </td>
+
+                        <td>{{ item.quantity }}</td>
+
+                        <td>
+                            ₦{{ "%.2f"|format(item.total) }}
+                        </td>
+
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+
+        <!-- PAYMENT SUMMARY -->
+
+        <div class="summary">
+
+            <h3>Payment Summary</h3>
+
+            <p>
+                <span>Subtotal:</span>
+
+                <strong>
+                    ₦{{ "%.2f"|format(subtotal) }}
+                </strong>
+            </p>
+
+            <p>
+                <span>Discount ({{ discount_percent }}%):</span>
+
+                <strong>
+                    -₦{{ "%.2f"|format(discount_amount) }}
+                </strong>
+            </p>
+
+            <p>
+                <span>VAT (7.5%):</span>
+
+                <strong>
+                    ₦{{ "%.2f"|format(vat_amount) }}
+                </strong>
+            </p>
+
+            <div class="grand-total">
+
+                FINAL TOTAL:
+
+                ₦{{ "%.2f"|format(grand_total) }}
+
+            </div>
+
+        </div>
+
+
+        <!-- CUSTOMER PAYMENT -->
+
+        <div class="payment-details">
+
+            <h3>Payment Details</h3>
+
+            <p>
+                Amount Paid:
+
+                <strong>
+                    ₦{{ "%.2f"|format(amount_paid) }}
+                </strong>
+            </p>
+
+            <p>
+                Change:
+
+                <strong>
+                    ₦{{ "%.2f"|format(change) }}
+                </strong>
+            </p>
+
+            {% if balance_due > 0 %}
+
+                <p class="balance">
+                    Outstanding Balance:
+
+                    ₦{{ "%.2f"|format(balance_due) }}
+                </p>
+
+            {% endif %}
+
+        </div>
+
+
+        <div class="receipt-footer">
+
+            <h3>Thank You For Shopping!</h3>
+
+            <p>We appreciate your patronage.</p>
+
+        </div>
+
+    </div>
+
+
+    <div class="action-row no-print">
+
+        <button
+            type="button"
+            class="print-button"
+            onclick="window.print()"
+        >
+            Print Receipt
+        </button>
+
+        <a href="/" class="new-bill-button">
+            Create Another Receipt
+        </a>
+
+    </div>
+
+    {% endif %}
+
+</div>
+
+
+<script>
+
+    const itemNames = [];
+
+    const itemNameInput = document.getElementById("itemNameInput");
+
+    const addItemButton = document.getElementById("addItemButton");
+
+    const doneButton = document.getElementById("doneButton");
+
+    const itemList = document.getElementById("itemList");
+
+    const itemCount = document.getElementById("itemCount");
+
+    const itemNameStage = document.getElementById("itemNameStage");
+
+    const itemPriceStage = document.getElementById("itemPriceStage");
+
+    const itemPriceFields = document.getElementById("itemPriceFields");
+
+    const paymentStage = document.getElementById("paymentStage");
+
+
+    // Add product names
+
+    function addItem() {
+
+        const name = itemNameInput.value.trim();
+
+        if (name.toLowerCase() === "done") {
+
+            finishAddingItems();
+            return;
+
+        }
+
+        if (name === "") {
+
+            alert("Please enter an item name.");
+            return;
+
+        }
+
+        itemNames.push(name);
+
+        const listItem = document.createElement("li");
+
+        listItem.textContent = `${itemNames.length}. ${name}`;
+
+        itemList.appendChild(listItem);
+
+        itemCount.textContent =
+            itemNames.length + " item(s) added.";
+
+        itemNameInput.value = "";
+
+        itemNameInput.focus();
+
+    }
+
+
+    // Create price and quantity fields
+
+    function finishAddingItems() {
+
+        if (itemNames.length === 0) {
+
+            alert("Please add at least one item.");
+            return;
+
+        }
+
+        itemNameStage.classList.add("hidden");
+
+        itemPriceStage.classList.remove("hidden");
+
+        paymentStage.classList.remove("hidden");
+
+        itemPriceFields.replaceChildren();
+
+        itemNames.forEach((name, index) => {
+
+            const card = document.createElement("div");
+
+            card.className = "item-price-card";
+
+            const heading = document.createElement("h3");
+
+            heading.textContent = `${index + 1}. ${name}`;
+
+            card.appendChild(heading);
+
+
+            const hiddenName = document.createElement("input");
+
+            hiddenName.type = "hidden";
+
+            hiddenName.name = "item_name";
+
+            hiddenName.value = name;
+
+            card.appendChild(hiddenName);
+
+
+            const priceLabel = document.createElement("label");
+
+            priceLabel.textContent = "Price (₦)";
+
+            card.appendChild(priceLabel);
+
+
+            const priceInput = document.createElement("input");
+
+            priceInput.type = "number";
+
+            priceInput.name = "price";
+
+            priceInput.min = "0";
+
+            priceInput.step = "0.01";
+
+            priceInput.placeholder = "Enter item price";
+
+            priceInput.required = true;
+
+            card.appendChild(priceInput);
+
+
+            const quantityLabel = document.createElement("label");
+
+            quantityLabel.textContent = "Quantity";
+
+            card.appendChild(quantityLabel);
+
+
+            const quantityInput = document.createElement("input");
+
+            quantityInput.type = "number";
+
+            quantityInput.name = "quantity";
+
+            quantityInput.min = "1";
+
+            quantityInput.step = "1";
+
+            quantityInput.value = "1";
+
+            quantityInput.required = true;
+
+            card.appendChild(quantityInput);
+
+
+            itemPriceFields.appendChild(card);
+
+        });
+
+        itemPriceStage.scrollIntoView({
+            behavior: "smooth"
+        });
+
+    }
+
+
+    addItemButton.addEventListener("click", addItem);
+
+    doneButton.addEventListener("click", finishAddingItems);
+
+
+    itemNameInput.addEventListener("keydown", function(event) {
+
+        if (event.key === "Enter") {
+
+            event.preventDefault();
+
+            addItem();
+
+        }
+
+    });
+
+</script>
+
+</body>
+
+</html>
